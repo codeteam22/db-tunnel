@@ -1,6 +1,9 @@
 // Halaman kecil: Known Hosts, Log, Setelan, Panduan SQLyog.
 import { $, api, state, loadState, h, esc, icon, toast, field, options, fmtTime, copyText } from "../core.js";
 import { THEMES, applySettings } from "../terminal.js";
+import { pinSection } from "../lock.js";
+import { exportBackup, importBackup } from "./tools.js";
+import { updateSection } from "../update.js";
 
 const page = (title, sub, inner, act = "") => `
   <div class="mx-auto max-w-5xl px-8 py-7">
@@ -110,14 +113,53 @@ export function renderSettings(root) {
         <div id="prev" class="mt-5 rounded-lg border border-zinc-800 p-4 font-mono leading-relaxed"></div>
       </section>
       <section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h2 class="mb-4 text-sm font-semibold text-zinc-200">Aplikasi</h2>
+        <div class="space-y-2.5 text-sm text-zinc-300">
+          ${[
+            ["closeToTray", "Tombol ✕ hanya menyembunyikan ke tray", "Port forward tetap jalan. Keluar sungguhan lewat klik kanan ikon tray → Keluar."],
+            ["startWithWindows", "Jalankan otomatis saat Windows menyala", "Mulai tersembunyi di tray; forward yang aktif langsung tersambung."],
+            ["rememberActive", "Ingat forward yang terakhir aktif", "Saat aplikasi dibuka lagi, forward yang terakhir Anda nyalakan ikut menyala."],
+            ["notifyDrop", "Notifikasi Windows saat forward putus / gagal / tersambung lagi", ""],
+            ["autoUpdateCheck", "Cek pembaruan otomatis (GitHub Releases)", ""],
+          ].map(([k, t, d]) => `<label class="flex items-start gap-2.5"><input type="checkbox" name="${k}" class="mt-0.5 accent-emerald-500" ${s[k] ? "checked" : ""}><span>${t}${d ? `<span class="block text-xs text-zinc-500">${d}</span>` : ""}</span></label>`).join("")}
+        </div>
+      </section>
+      <section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h2 class="mb-1 text-sm font-semibold text-zinc-200">Rekam sesi terminal</h2>
+        <p class="mb-4 text-xs text-zinc-500">Keluaran terminal (tanpa kode warna) disimpan per server & per sesi — untuk jejak audit saat memperbaiki server. Ketikan sandi tidak terekam karena server tidak menampilkannya.</p>
+        <label class="flex items-center gap-2.5 text-sm text-zinc-300"><input type="checkbox" name="sessionLog" class="accent-emerald-500" ${s.sessionLog ? "checked" : ""}>Rekam semua sesi terminal baru</label>
+        <div class="mt-3 flex items-end gap-2">
+          ${field("Folder", `<input name="sessionLogDir" class="inp font-mono text-xs" value="${esc(s.sessionLogDir || "")}" placeholder="${esc(state.sessionLogDefault || "")}">`, "", "flex-1")}
+          <button type="button" id="openSess" class="tbtn mb-0.5 !py-2">${icon("folder", "size-3.5")}Buka folder</button>
+        </div>
+      </section>
+      <section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
         <h2 class="mb-4 text-sm font-semibold text-zinc-200">Koneksi</h2>
         ${field("Keepalive (detik)", `<input name="keepAlive" type="number" min="5" max="300" class="inp max-w-40" value="${s.keepAlive}">`, "Sinyal kecil berkala agar koneksi tidak diputus router/firewall saat diam. Koneksi dianggap putus setelah 3× tak dijawab.")}
       </section>
       <div class="flex items-center gap-3"><button class="btn-primary">Simpan setelan</button>
         <span class="text-xs text-zinc-500">Data: <span class="font-mono">${esc(state.dataPath || "")}</span></span></div>
-    </form>`);
+    </form>
+    <div id="setMore" class="mt-6 space-y-6 pb-10"></div>`);
+  const more = $("#setMore");
+  more.append(pinSection(state));
+  const bk = h(`<section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+    <h2 class="mb-1 text-sm font-semibold text-zinc-200">Cadangan & pindah laptop</h2>
+    <p class="mb-4 text-xs text-zinc-500">Data tersimpan terenkripsi khusus akun Windows ini. Untuk pindah laptop / jaga-jaga, buat berkas cadangan bersandi.</p>
+    <div class="flex flex-wrap gap-2"><button class="ex btn-primary !py-1.5 text-xs">${icon("download", "size-3.5")}Buat cadangan</button>
+      <button class="im tbtn">${icon("upload", "size-3.5")}Pulihkan dari cadangan</button>
+      <button class="dir tbtn">${icon("folder", "size-3.5")}Buka folder data</button></div></section>`);
+  bk.querySelector(".ex").onclick = exportBackup;
+  bk.querySelector(".im").onclick = importBackup;
+  bk.querySelector(".dir").onclick = () => api("POST", "/api/open-folder", { which: "data" });
+  more.append(bk);
+  more.append(updateSection());
+  $("#openSess").onclick = () => api("POST", "/api/open-folder", { which: "sessions" });
   const f = $("#setForm");
   const read = () => ({
+    ...state.settings,
+    closeToTray: f.closeToTray.checked, startWithWindows: f.startWithWindows.checked, rememberActive: f.rememberActive.checked,
+    notifyDrop: f.notifyDrop.checked, autoUpdateCheck: f.autoUpdateCheck.checked, sessionLog: f.sessionLog.checked, sessionLogDir: f.sessionLogDir.value.trim(),
     theme: f.theme.value, fontFamily: f.fontFamily.value, fontSize: +f.fontSize.value, cursorStyle: f.cursorStyle.value,
     scrollback: +f.scrollback.value, cursorBlink: f.cursorBlink.checked, copyOnSelect: f.copyOnSelect.checked,
     rightClickPaste: f.rightClickPaste.checked, keepAlive: +f.keepAlive.value,

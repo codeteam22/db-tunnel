@@ -92,6 +92,7 @@ function fill(el, f) {
     ${s.error ? `<p class="mt-3 rounded-lg border px-3 py-2 text-xs leading-relaxed ${s.state === "off" ? "border-red-500/30 bg-red-500/10 text-red-300" : "border-amber-500/30 bg-amber-500/10 text-amber-200"}">${esc(s.error)}</p>` : ""}
     <div class="mt-4 flex gap-2 border-t border-zinc-800/80 pt-3">
       ${f.type === "local" ? `<button class="guide inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10">${icon("arrowR", "size-3.5 transition-transform " + (openGuide.has(f.id) ? "rotate-90" : ""))}Isian SQLyog</button>` : ""}
+${f.type === "local" ? `<button class="yog inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white" title="Tambahkan koneksi 127.0.0.1:${f.bindPort} ke SQLyog lalu buka SQLyog">${icon("play", "size-3")}Buka di SQLyog</button>` : ""}
       <button class="edit shrink-0 rounded-md px-2.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100">Edit</button>
       <button class="del shrink-0 rounded-md px-2.5 py-1 text-xs text-zinc-500 hover:bg-red-500/10 hover:text-red-300">Hapus</button>
       <span class="ml-auto min-w-0 self-center truncate font-mono text-[11px] text-zinc-600">${f.type === "local" ? `→ ${esc(f.targetHost)}:${f.targetPort} di server` : f.type === "remote" ? `← laptop ${esc(f.targetHost)}:${f.targetPort}` : "SOCKS5"}</span>
@@ -100,6 +101,8 @@ function fill(el, f) {
   $(".toggle", el).onclick = () => toggle(f);
   $(".copy", el).onclick = () => copyText(String(f.bindPort), `Port ${f.bindPort}`);
   $(".edit", el).onclick = () => fwdForm(f);
+  const yog = $(".yog", el);
+  if (yog) yog.onclick = () => openSqlyog(f);
   $(".del", el).onclick = async () => {
     if (!confirm(`Hapus port forward "${f.label}"?`)) return;
     await api("DELETE", `/api/forwards/${f.id}`);
@@ -189,3 +192,12 @@ export function fwdForm(f = {}) {
 
 on("status", draw);
 on("state", draw);
+
+export async function openSqlyog(f) {
+  try {
+    toast("Menyiapkan SQLyog…", 8000);
+    const j = await api("POST", "/api/sqlyog/open", { forwardId: f.id });
+    const how = { ditambah: "Koneksi baru ditambahkan", diperbarui: "Koneksi diperbarui", ada: "Koneksi sudah ada" }[j.result] || "";
+    toast(`${how}: pilih "${j.name}" di SQLyog (Ctrl+N bila belum muncul), lalu isi password DB.`, 9000);
+  } catch (e) { toast(e.message, 7000); }
+}

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -93,4 +94,25 @@ func installKeyCmd(pub, label string) (string, error) {
 	line := pub + " " + comment
 	return fmt.Sprintf(`umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && `+
 		`(grep -qF '%s' ~/.ssh/authorized_keys && echo SUDAH_ADA || (echo '%s' >> ~/.ssh/authorized_keys && echo DIPASANG))`, pub, line), nil
+}
+
+// addKeyDedup menambah kunci ke Keychain; bila sidik jarinya sudah ada, ID yang lama dipakai.
+func (a *App) addKeyDedup(label, pemData string) (string, error) {
+	typ, pub, fp, err := keyInfo(pemData, "")
+	if err != nil {
+		return "", err
+	}
+	id := ""
+	err = a.store.Update(func(d *Data) error {
+		for _, k := range d.Keys {
+			if k.Fingerprint == fp {
+				id = k.ID
+				return nil
+			}
+		}
+		id = randomHex(8)
+		d.Keys = append(d.Keys, Key{ID: id, Label: label, Type: typ, Public: pub, Fingerprint: fp, CreatedAt: time.Now().Unix(), Private: pemData})
+		return nil
+	})
+	return id, err
 }

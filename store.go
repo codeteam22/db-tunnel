@@ -87,11 +87,22 @@ type Settings struct {
 	CopyOnSelect    bool   `json:"copyOnSelect"`
 	RightClickPaste bool   `json:"rightClickPaste"`
 	KeepAlive       int    `json:"keepAlive"`
+
+	// sejak v3
+	CloseToTray      bool     `json:"closeToTray"`      // tombol ✕ = sembunyikan ke tray, forward tetap jalan
+	StartWithWindows bool     `json:"startWithWindows"` // HKCU\...\Run, mulai tersembunyi di tray
+	RememberActive   bool     `json:"rememberActive"`   // forward yang aktif saat ditutup dinyalakan lagi
+	NotifyDrop       bool     `json:"notifyDrop"`       // notifikasi Windows saat forward putus / gagal
+	SessionLog       bool     `json:"sessionLog"`       // rekam keluaran terminal ke berkas
+	SessionLogDir    string   `json:"sessionLogDir"`
+	AutoUpdateCheck  bool     `json:"autoUpdateCheck"`
+	DashHosts        []string `json:"dashHosts"`
 }
 
 func defaultSettings() Settings {
 	return Settings{FontSize: 14, FontFamily: `"Cascadia Mono", Consolas, monospace`, Theme: "budut",
-		CursorStyle: "block", CursorBlink: true, Scrollback: 10000, RightClickPaste: true, KeepAlive: 20}
+		CursorStyle: "block", CursorBlink: true, Scrollback: 10000, RightClickPaste: true, KeepAlive: 20,
+		CloseToTray: true, RememberActive: true, NotifyDrop: true, AutoUpdateCheck: true}
 }
 
 type Data struct {
@@ -103,6 +114,10 @@ type Data struct {
 	Snippets   []Snippet   `json:"snippets"`
 	KnownHosts []KnownHost `json:"knownHosts"`
 	Settings   Settings    `json:"settings"`
+
+	Active      []string `json:"active"`                // forward yang terakhir dinyalakan pengguna
+	LockHash    string   `json:"lockHash,omitempty"`    // bcrypt PIN; kosong = tanpa kunci
+	LockMinutes int      `json:"lockMinutes,omitempty"` // kunci otomatis setelah diam N menit (0 = tidak)
 }
 
 func (d *Data) host(id string) *Host {
@@ -188,7 +203,7 @@ func LoadStore() (*Store, error) {
 		}
 		s.decrypt()
 	case errors.Is(err, os.ErrNotExist):
-		s.d = Data{Version: 2, Settings: defaultSettings()}
+		s.d = Data{Version: 3, Settings: defaultSettings()}
 		v1 := filepath.Join(dir, "servers.json")
 		if err := s.migrateV1(v1); err != nil {
 			return nil, fmt.Errorf("migrasi servers.json: %w", err)
@@ -204,6 +219,18 @@ func LoadStore() (*Store, error) {
 	}
 	def := defaultSettings()
 	st := &s.d.Settings
+	if s.d.Version < 3 { // fitur baru menyala bawaan untuk data lama
+		st.CloseToTray, st.RememberActive, st.NotifyDrop, st.AutoUpdateCheck = true, true, true, true
+		for _, f := range s.d.Forwards {
+			if f.AutoStart {
+				s.d.Active = append(s.d.Active, f.ID)
+			}
+		}
+		s.d.Version = 3
+		if err := s.saveLocked(); err != nil {
+			return nil, err
+		}
+	}
 	if st.FontSize == 0 {
 		st.FontSize = def.FontSize
 	}

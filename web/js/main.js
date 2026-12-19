@@ -7,11 +7,16 @@ import { renderKeychain } from "./pages/keychain.js";
 import { renderKnown, renderLogs, renderSettings, renderGuide } from "./pages/misc.js";
 import { openTerminal } from "./terminal.js";
 import { openSftp } from "./sftp.js";
+import { renderDashboard, renderExec } from "./pages/tools.js";
+import { showLock, lockStatus, setOnUnlock } from "./lock.js";
+import { checkUpdate, applyUpdate, upd } from "./update.js";
 
 const PAGES = [
   { id: "hosts", label: "Host", icon: "server", render: renderHosts },
+  { id: "dash", label: "Dasbor", icon: "activity", render: renderDashboard },
   { id: "sftp", label: "SFTP", icon: "folder", action: () => openSftp() },
   { id: "forwards", label: "Port Forwarding", icon: "forward", render: renderForwards },
+  { id: "exec", label: "Multi-Eksekusi", icon: "zap", render: renderExec },
   { id: "snippets", label: "Snippet", icon: "code", render: renderSnippets },
   { id: "keychain", label: "Keychain", icon: "key", render: renderKeychain },
   { id: "known", label: "Known Hosts", icon: "shield", render: renderKnown },
@@ -51,6 +56,16 @@ function renderSidebar() {
     if (p.id === "sftp" || p.id === "keychain") nav.append(h(`<div class="my-1.5 border-t border-zinc-800/70"></div>`));
   }
   nav.append(h(`<div class="flex-1"></div>`));
+  if (upd.info?.newer) {
+    const u = h(`<button class="mb-1 flex items-center gap-2.5 rounded-lg bg-emerald-500/10 px-3 py-2 text-left text-[13px] font-medium text-emerald-300 hover:bg-emerald-500/20">${icon("download")}Pembaruan ${esc(upd.info.latest)}</button>`);
+    u.onclick = applyUpdate;
+    nav.append(u);
+  }
+  if (state.hasPin) {
+    const lk = h(`<button class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200">${icon("lock")}Kunci</button>`);
+    lk.onclick = () => api("POST", "/api/lock/now").then(showLock).catch((e) => toast(e.message));
+    nav.append(lk);
+  }
   const quit = h(`<button class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-zinc-500 hover:bg-red-500/10 hover:text-red-300">${icon("power")}Keluar</button>`);
   quit.onclick = async () => {
     if (!confirm("Tutup DB Tunnel? Semua terminal, SFTP & port forward akan dimatikan.")) return;
@@ -131,9 +146,16 @@ on("state", () => { renderSidebar(); });
 on("status", () => renderSidebar());
 on("navigate", () => renderSidebar());
 on("rerender", () => { if (!activeTab()) showPage(page); });
+on("update", () => renderSidebar());
 
 hydrateIcons();
 $("#btnPalette").onclick = palette;
 setInterval(() => { if (document.visibilityState === "visible") refreshStatus(); }, 1500);
 
-loadState().then(() => showPage("hosts")).catch((e) => toast(e.message));
+async function boot() {
+  await loadState();
+  showPage(page);
+  if (state.settings.autoUpdateCheck) checkUpdate();
+}
+setOnUnlock(() => boot().catch((e) => toast(e.message)));
+lockStatus().then((s) => (s.locked ? showLock() : boot())).catch((e) => toast(e.message));

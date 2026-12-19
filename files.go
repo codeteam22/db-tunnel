@@ -785,3 +785,13 @@ func (a *App) fileRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 }
+
+func (a *App) dropAllSftp() {
+	a.sftpMu.Lock()
+	defer a.sftpMu.Unlock()
+	for id, sc := range a.sftps {
+		sc.c.Close()
+		sc.ssh.Close()
+		delete(a.sftps, id)
+	}
+}

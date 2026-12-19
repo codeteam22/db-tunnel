@@ -11,6 +11,7 @@ export async function api(method, path, body) {
   });
   let j = {};
   try { j = await r.json(); } catch {}
+  if (r.status === 423) { emit("locked"); throw new Error(j.error || "Aplikasi terkunci"); }
   if (!r.ok || j.ok === false) throw new Error(j.error || "HTTP " + r.status);
   return j;
 }
@@ -121,6 +122,8 @@ const P = {
   arrowR: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
   arrowL: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
   check: '<path d="m5 12 5 5L20 7"/>',
+  activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
 };
 

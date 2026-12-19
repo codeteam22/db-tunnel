@@ -72,6 +72,9 @@ func (a *App) stateView() map[string]any {
 		out["settings"] = d.Settings
 	})
 	home, _ := os.UserHomeDir()
+	a.store.Read(func(d *Data) { out["hasPin"], out["lockMinutes"] = d.LockHash != "", d.LockMinutes })
+	out["version"] = appVersion
+	out["sessionLogDefault"] = a.sessionLogDir()
 	out["dataPath"] = filepath.Join(configDir(), "data.json")
 	out["home"] = home
 	return out
@@ -522,6 +525,7 @@ func (a *App) apiRoutes(mux *http.ServeMux) {
 			d.Forwards, _ = removeByID(d.Forwards, id, func(f Forward) string { return f.ID })
 			return nil
 		})
+		a.rememberActive(id, false)
 		ok(w)
 	})
 	mux.HandleFunc("POST /api/forwards/{id}/start", func(w http.ResponseWriter, r *http.Request) {
@@ -529,10 +533,12 @@ func (a *App) apiRoutes(mux *http.ServeMux) {
 			fail(w, 409, err.Error())
 			return
 		}
+		a.rememberActive(r.PathValue("id"), true)
 		ok(w)
 	})
 	mux.HandleFunc("POST /api/forwards/{id}/stop", func(w http.ResponseWriter, r *http.Request) {
 		a.stopForward(r.PathValue("id"))
+		a.rememberActive(r.PathValue("id"), false)
 		ok(w)
 	})
 	mux.HandleFunc("GET /api/forwards/status", func(w http.ResponseWriter, r *http.Request) {
@@ -598,6 +604,19 @@ func (a *App) apiRoutes(mux *http.ServeMux) {
 		in.KeepAlive = max(5, min(in.KeepAlive, 300))
 		if strings.TrimSpace(in.FontFamily) == "" {
 			in.FontFamily = defaultSettings().FontFamily
+		}
+		in.SessionLogDir = strings.TrimSpace(in.SessionLogDir)
+		if in.SessionLogDir != "" && !filepath.IsAbs(in.SessionLogDir) {
+			fail(w, 422, "folder rekaman harus jalur lengkap, mis. D:\\Log\\Sesi")
+			return
+		}
+		var before bool
+		a.store.Read(func(d *Data) { before = d.Settings.StartWithWindows })
+		if in.StartWithWindows != before {
+			if err := applyStartWithWindows(in.StartWithWindows); err != nil {
+				fail(w, 500, "gagal mengatur mulai bersama Windows: "+err.Error())
+				return
+			}
 		}
 		a.store.Update(func(d *Data) error { d.Settings = in; return nil })
 		ok(w)

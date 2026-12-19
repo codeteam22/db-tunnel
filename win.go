@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/base64"
+	"io"
+	"net/http"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -47,19 +50,31 @@ func showError(msg string) {
 
 var (
 	user32           = windows.NewLazySystemDLL("user32.dll")
-	procFindWindow   = user32.NewProc("FindWindowW")
 	procShowWindow   = user32.NewProc("ShowWindow")
 	procSetForegroud = user32.NewProc("SetForegroundWindow")
 )
 
-// focusWindow memunculkan jendela DB Tunnel yang sudah terbuka (bila exe diklik lagi).
-func focusWindow(title string) bool {
-	t, _ := windows.UTF16PtrFromString(title)
-	h, _, _ := procFindWindow.Call(0, uintptr(unsafe.Pointer(t)))
-	if h == 0 {
+var procAllowSetFg = user32.NewProc("AllowSetForegroundWindow")
+
+// showMsgName: pesan antar-proses "tampilkan jendela". Instance kedua tidak bisa memunculkan jendela
+// tersembunyi milik proses lain dengan andal, jadi jendela itu diminta memunculkan dirinya sendiri.
+const showMsgName = "DbTunnel.TampilkanJendela"
+
+func showMsgID() uintptr {
+	p, _ := windows.UTF16PtrFromString(showMsgName)
+	id, _, _ := procRegisterWinMsg.Call(uintptr(unsafe.Pointer(p)))
+	return id
+}
+
+// showRunning meminta instance yang sudah jalan memunculkan jendelanya (bila exe diklik lagi).
+func showRunning(baseURL string) bool {
+	procAllowSetFg.Call(^uintptr(0)) // ASFW_ANY: izinkan proses itu maju ke depan
+	cl := http.Client{Timeout: 2 * time.Second}
+	r, err := cl.Post(baseURL+"show", "text/plain", nil)
+	if err != nil {
 		return false
 	}
-	procShowWindow.Call(h, 9) // SW_RESTORE
-	procSetForegroud.Call(h)
-	return true
+	defer r.Body.Close()
+	b, _ := io.ReadAll(r.Body)
+	return string(b) == appSig
 }

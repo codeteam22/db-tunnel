@@ -124,7 +124,7 @@ func (t *Fwd) sleep(d time.Duration) bool {
 
 func (t *Fwd) sshLoop() {
 	backoff := 2 * time.Second
-	probed := false
+	probed, dropped, failStreak := false, false, 0
 	for t.ctx.Err() == nil {
 		t.set("connecting", "")
 		c, err := t.app.dialHost(t.ctx, t.f.HostID)
@@ -136,7 +136,11 @@ func (t *Fwd) sshLoop() {
 			log.Printf("[forward %s] gagal: %v", t.f.Label, err)
 			if fatal {
 				t.stopWith(msg)
+				t.app.notify(t.f.Label+" dihentikan", msg, niifError)
 				return
+			}
+			if failStreak++; failStreak == 1 && !dropped {
+				t.app.notify(t.f.Label+" gagal tersambung", msg+" Dicoba lagi otomatis.", niifWarning)
 			}
 			t.set("error", fmt.Sprintf("%s Mencoba lagi dalam %d detik…", msg, int(backoff.Seconds())))
 			if !t.sleep(backoff) {
@@ -156,6 +160,7 @@ func (t *Fwd) sshLoop() {
 			if err != nil {
 				c.Close()
 				t.stopWith(fmt.Sprintf("Server menolak membuka port %s:%d (%v). Port mungkin terpakai, atau sshd tidak mengizinkan (AllowTcpForwarding / GatewayPorts).", bind, t.f.BindPort, err))
+				t.app.notify(t.f.Label+" dihentikan", "Server menolak membuka port remote.", niifError)
 				return
 			}
 			go t.acceptRemote(rl)
@@ -170,6 +175,10 @@ func (t *Fwd) sshLoop() {
 		t.client, t.state, t.errMsg, t.since = c, "on", "", time.Now()
 		t.mu.Unlock()
 		log.Printf("[forward %s] aktif", t.f.Label)
+		if dropped || failStreak > 0 {
+			t.app.notify(t.f.Label+" tersambung lagi", fmt.Sprintf("Port %d kembali aktif.", t.f.BindPort), niifInfo)
+		}
+		dropped, failStreak = false, 0
 		if !probed && t.f.Type == "local" {
 			probed = true
 			go t.probe(c)
@@ -191,6 +200,10 @@ func (t *Fwd) sshLoop() {
 		t.client = nil
 		t.mu.Unlock()
 		log.Printf("[forward %s] SSH putus, menyambung ulang", t.f.Label)
+		if !dropped {
+			dropped = true
+			t.app.notify(t.f.Label+" terputus", "Koneksi SSH putus — menyambung ulang otomatis…", niifWarning)
+		}
 		t.set("connecting", "Koneksi SSH terputus — menyambung ulang…")
 		if !t.sleep(time.Second) {
 			return
@@ -465,5 +478,59 @@ func (a *App) stopAllForwards() {
 	for id, t := range a.fwds {
 		t.Stop()
 		delete(a.fwds, id)
+	}
+}
+
+// rememberActive mencatat forward yang dinyalakan/dimatikan PENGGUNA (bukan saat aplikasi ditutup),
+// supaya bisa dinyalakan lagi otomatis saat aplikasi dibuka.
+func (a *App) rememberActive(id string, on bool) {
+	a.store.Update(func(d *Data) error {
+		out := d.Active[:0]
+		for _, x := range d.Active {
+			if x != id && d.forward(x) != nil {
+				out = append(out, x)
+			}
+		}
+		if on {
+			out = append(out, id)
+		}
+		d.Active = out
+		return nil
+	})
+}
+
+// startRemembered menyalakan forward ber-AutoStart + (bila diaktifkan) yang terakhir aktif.
+func (a *App) startRemembered() {
+	var ids []string
+	a.store.Read(func(d *Data) {
+		seen := map[string]bool{}
+		add := func(id string) {
+			if !seen[id] && d.forward(id) != nil {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+		for _, f := range d.Forwards {
+			if f.AutoStart {
+				add(f.ID)
+			}
+		}
+		if d.Settings.RememberActive {
+			for _, id := range d.Active {
+				add(id)
+			}
+		}
+	})
+	for _, id := range ids {
+		if err := a.startForward(id); err != nil {
+			log.Printf("menyalakan forward %s gagal: %v", id, err)
+			var label string
+			a.store.Read(func(d *Data) {
+				if f := d.forward(id); f != nil {
+					label = f.Label
+				}
+			})
+			a.notify(label+" tidak bisa dinyalakan", err.Error(), niifError)
+		}
 	}
 }

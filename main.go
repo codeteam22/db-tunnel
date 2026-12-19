@@ -53,6 +53,10 @@ type App struct {
 
 	trMu      sync.Mutex
 	transfers []*Transfer
+
+	lock lockState
+	tray *tray
+	srv  *http.Server
 }
 
 func randomHex(n int) string {
@@ -69,6 +73,10 @@ func openBrowser(url string) {
 func init() { runtime.LockOSThread() }
 
 func main() {
+	startHidden := false
+	for _, a := range os.Args[1:] {
+		startHidden = startHidden || a == "--tray"
+	}
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d/", appPort)
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", appPort))
 	if err != nil {
@@ -77,7 +85,10 @@ func main() {
 			b, _ := io.ReadAll(r.Body)
 			r.Body.Close()
 			if string(b) == appSig {
-				if !focusWindow(windowTitle) {
+				if startHidden { // dijalankan Windows saat login padahal sudah jalan
+					return
+				}
+				if !showRunning(baseURL) {
 					openBrowser(baseURL)
 				}
 				return
@@ -97,26 +108,28 @@ func main() {
 		os.Exit(1)
 	}
 	app := &App{store: store, token: randomHex(16), fwds: map[string]*Fwd{}, sftps: map[string]*sftpConn{}}
-	var auto []string
-	store.Read(func(d *Data) {
-		for _, f := range d.Forwards {
-			if f.AutoStart {
-				auto = append(auto, f.ID)
-			}
-		}
-	})
-	for _, id := range auto {
-		if err := app.startForward(id); err != nil {
-			log.Printf("auto-start forward %s gagal: %v", id, err)
-		}
+	app.lock.locked = app.hasPin()
+	app.lock.lastSeen = time.Now()
+	var startWin bool
+	store.Read(func(d *Data) { startWin = d.Settings.StartWithWindows })
+	if startWin { // perbarui jalur exe bila aplikasi dipindah
+		applyStartWithWindows(true)
 	}
+	go cleanupOldExe()
 	go app.sftpJanitor()
+	go app.lockJanitor()
 
-	log.Printf("%s jalan di %s", windowTitle, baseURL)
+	log.Printf("%s %s jalan di %s", windowTitle, appVersion, baseURL)
 	srv := &http.Server{Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
-	go func() { log.Fatal(srv.Serve(ln)) }()
+	app.srv = srv
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+	}()
 
 	if os.Getenv("DBTUNNEL_HEADLESS") != "" { // untuk pengujian otomatis
+		app.startRemembered()
 		select {}
 	}
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
@@ -131,6 +144,12 @@ func main() {
 		openBrowser(baseURL)
 		select {}
 	}
+	hwnd := uintptr(w.Window())
+	if startHidden {
+		procShowWindow.Call(hwnd, swHide)
+	}
+	app.tray = app.attachTray(hwnd)
+	app.startRemembered() // setelah tray ada, supaya notifikasi gagal bisa tampil
 	w.Navigate(baseURL)
 	w.Run()
 	w.Destroy()
@@ -139,6 +158,9 @@ func main() {
 }
 
 func (a *App) shutdown() {
+	if a.tray != nil {
+		a.tray.remove()
+	}
 	a.stopAllForwards()
 	a.sftpMu.Lock()
 	for id, sc := range a.sftps {
@@ -188,6 +210,9 @@ func (a *App) guard(next http.Handler) http.Handler {
 				fail(w, http.StatusUnauthorized, "token tidak sah — muat ulang halaman")
 				return
 			}
+			if !a.lockGuard(w, r) {
+				return
+			}
 		}
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Cache-Control", "no-store")
@@ -210,9 +235,22 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /js/", files)
 	mux.Handle("GET /vendor/", files)
 	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, appSig) })
+	// Dipanggil instance kedua (exe diklik lagi): munculkan jendela dari thread UI-nya sendiri.
+	// Mencari jendela berdasarkan judul tidak andal — jendela Explorer pun bisa berjudul "DB Tunnel".
+	mux.HandleFunc("POST /show", func(w http.ResponseWriter, r *http.Request) {
+		if a.tray == nil {
+			http.Error(w, "tanpa jendela", http.StatusNotFound)
+			return
+		}
+		procPostMessage.Call(a.tray.hwnd, a.tray.showMsg, 0, 0)
+		io.WriteString(w, appSig)
+	})
 	mux.HandleFunc("GET /api/term", a.handleTerm)
 
 	a.apiRoutes(mux)
 	a.fileRoutes(mux)
+	a.lockRoutes(mux)
+	a.toolRoutes(mux)
+	a.updateRoutes(mux)
 	return a.guard(mux)
 }

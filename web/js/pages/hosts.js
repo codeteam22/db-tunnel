@@ -1,6 +1,7 @@
 import { $, $$, api, state, loadState, h, esc, icon, toast, modal, field, options, hostUser, keyById, identityById, COLORS, on } from "../core.js";
 import { openTerminal } from "../terminal.js";
 import { openSftp } from "../sftp.js";
+import { importHosts } from "./tools.js";
 
 let query = "";
 
@@ -15,6 +16,7 @@ export function renderHosts(root) {
       <div class="ml-auto flex items-center gap-2">
         <div class="relative">${icon("search", "pointer-events-none absolute left-3 top-2.5 size-4 text-zinc-500")}
           <input id="hq" class="inp w-64 pl-9" placeholder="Cari nama, IP, grup…" value="${esc(query)}"></div>
+        <button id="btnImport" class="tbtn !py-2 !text-sm" title="Impor dari ~/.ssh/config, PuTTY, SQLyog">${icon("download", "size-4")}Impor</button>
         <button id="btnNewHost" class="btn-primary">${icon("plus")}Host baru</button>
       </div>
     </div>
@@ -26,6 +28,7 @@ export function renderHosts(root) {
     <div id="hostGroups" class="mt-6 space-y-8"></div>
   </div>`;
   $("#btnNewHost").onclick = () => hostForm();
+  $("#btnImport").onclick = () => importHosts();
   $("#hq").addEventListener("input", (e) => { query = e.target.value; drawGroups(); });
   $("#quick").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -64,17 +67,19 @@ function drawGroups() {
 function card(x) {
   const jump = x.jumpHostId && state.hosts.find((j) => j.id === x.jumpHostId);
   const auth = x.identityId ? `identitas ${identityById(x.identityId)?.label || "?"}` : x.keyId ? `kunci ${keyById(x.keyId)?.label || "?"}` : x.hasPassword ? "password" : "—";
-  const el = h(`<div class="group relative cursor-default select-none rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 transition hover:border-zinc-700 hover:bg-zinc-900">
+  const hasTun = state.forwards.some((f) => f.hostId === x.id);
+  const el = h(`<div data-hid="${x.id}" class="hcard group relative cursor-default select-none rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 transition hover:border-zinc-700 hover:bg-zinc-900">
     <div class="flex items-start gap-3">
       <div class="grid size-10 shrink-0 place-items-center rounded-lg bg-zinc-800 text-zinc-300">${icon("server", "size-5")}</div>
       <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2"><span class="size-2 shrink-0 rounded-full ${COLORS[x.color] || COLORS.zinc}"></span>
+        <div class="flex items-center gap-2"><span class="cdot size-2 shrink-0 rounded-full ${COLORS[x.color] || COLORS.zinc}"></span>
           <h3 class="truncate text-sm font-semibold text-white">${esc(x.name)}</h3></div>
         <p class="mt-0.5 truncate font-mono text-xs text-zinc-500">${esc(hostUser(x))}@${esc(x.address)}:${x.port}</p>
         <p class="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-zinc-600">${icon("lock", "size-3")}${esc(auth)}${jump ? `<span class="text-sky-400/80">via ${esc(jump.name)}</span>` : ""}</p>
       </div>
       <button class="more rounded-md p-1 text-zinc-500 opacity-0 hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100">${icon("more")}</button>
     </div>
+    ${hasTun ? `<div class="tun mt-3 flex flex-wrap gap-1.5"></div>` : ""}
     <div class="mt-3 flex gap-2">
       <button class="term flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-500/10 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20">${icon("terminal", "size-3.5")}Terminal</button>
       <button class="sftp flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-zinc-800/70 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800">${icon("folder", "size-3.5")}SFTP</button>
@@ -84,6 +89,7 @@ function card(x) {
   $(".term", el).onclick = () => openTerminal(x.id);
   $(".sftp", el).onclick = () => openSftp("local", x.id);
   $(".more", el).onclick = (e) => menu(e.currentTarget, x);
+  paintTunnels(el);
   return el;
 }
 
@@ -144,4 +150,43 @@ export function hostForm(x = null, connectAfter = false) {
   });
 }
 
+// Status tunnel di kartu host: hijau = tersambung, kuning = menyambung, merah = gangguan, abu-abu = off.
+const TUN = {
+  on: ["border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25", "bg-emerald-400", "Terhubung"],
+  connecting: ["border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20", "bg-amber-400 animate-pulse", "Menyambung…"],
+  error: ["border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20", "bg-red-400", "Gangguan"],
+  off: ["border-zinc-700 bg-zinc-800/60 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200", "bg-zinc-600", "Off"],
+};
+const busy = new Set();
+
+function paintTunnels(card) {
+  const box = card.querySelector(".tun");
+  if (!box) return;
+  const fx = state.forwards.filter((f) => f.hostId === card.dataset.hid).sort((a, b) => a.bindPort - b.bindPort);
+  let anyOn = false;
+  box.innerHTML = "";
+  for (const f of fx) {
+    const st = state.status[f.id]?.state || "off";
+    anyOn ||= st === "on";
+    const [cls, dot, text] = TUN[st] || TUN.off;
+    const b = h(`<button class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${cls}" title="${esc(state.status[f.id]?.error || (st === "off" ? "Klik untuk menyalakan" : "Klik untuk mematikan"))}">
+      <span class="size-1.5 rounded-full ${dot}"></span>${busy.has(f.id) ? "…" : text}<span class="font-mono opacity-80">:${f.bindPort}</span></button>`);
+    b.onclick = async (e) => {
+      e.stopPropagation();
+      if (busy.has(f.id)) return;
+      busy.add(f.id); paintTunnels(card);
+      try { await api("POST", `/api/forwards/${f.id}/${st === "off" ? "start" : "stop"}`); }
+      catch (ex) { toast(ex.message, 5000); }
+      busy.delete(f.id);
+      const j = await api("GET", "/api/forwards/status").catch(() => null);
+      if (j) { state.status = j.status || {}; paintTunnels(card); }
+    };
+    box.append(b);
+  }
+  card.classList.toggle("!border-emerald-500/40", anyOn);
+  const dot = card.querySelector(".cdot");
+  if (dot) dot.className = "cdot size-2 shrink-0 rounded-full " + (anyOn ? "bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.2)]" : "bg-zinc-600");
+}
+
 on("state", () => drawGroups());
+on("status", () => document.querySelectorAll(".hcard").forEach(paintTunnels));

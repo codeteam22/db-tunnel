@@ -123,6 +123,7 @@ function addPane(tab, hostId, opts = {}) {
     <div class="phead flex h-7 shrink-0 items-center gap-2 border-b border-zinc-800/80 bg-zinc-900/80 px-2 text-[11px] text-zinc-400">
       <span class="dot size-1.5 shrink-0 rounded-full bg-amber-400"></span><span class="pname truncate"></span>
       <span class="bc hidden rounded bg-amber-500/20 px-1 text-[10px] font-semibold text-amber-300">SIARAN</span>
+      <span class="rec hidden items-center gap-1 rounded bg-red-500/15 px-1 text-[10px] font-semibold text-red-300"><span class="size-1.5 animate-pulse rounded-full bg-red-400"></span>REKAM</span>
       <button class="closePane ml-auto hidden rounded p-0.5 text-zinc-500 hover:bg-zinc-700 hover:text-white" title="Tutup panel">${icon("x", "size-3")}</button>
     </div>
     <div class="host min-h-0 flex-1 px-1.5 pt-1"></div>
@@ -228,6 +229,7 @@ function connect(tab, p) {
   const host = hostById(p.hostId);
   if (!host) return setStatus(tab, p, "error", "Host sudah dihapus.");
   setStatus(tab, p, "connecting");
+  $(".rec", p.el).classList.add("hidden");
   p.term.write(`\x1b[2m→ menyambung ke ${hostUser(host)}@${host.address}:${host.port}${host.jumpHostId ? " lewat " + (hostById(host.jumpHostId)?.name || "jump host") : ""}…\x1b[0m\r\n`);
   const ws = new WebSocket(`ws://${location.host}/api/term?host=${encodeURIComponent(p.hostId)}&cols=${p.term.cols}&rows=${p.term.rows}&t=${TOKEN}`);
   ws.binaryType = "arraybuffer";
@@ -244,6 +246,10 @@ function connect(tab, p) {
       gotError = true;
       p.term.write(`\r\n\x1b[31m✖ ${m.msg}\x1b[0m\r\n`);
       setStatus(tab, p, "error", m.msg);
+    } else if (m.type === "recording") {
+      const r = $(".rec", p.el);
+      r.classList.remove("hidden"); r.classList.add("inline-flex");
+      r.title = "Keluaran sesi direkam ke " + m.path;
     } else if (m.type === "exit") {
       p.term.write(`\r\n\x1b[2m[sesi selesai, kode ${m.code}]\x1b[0m\r\n`);
     }

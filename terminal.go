@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -84,7 +86,15 @@ func (a *App) handleTerm(w http.ResponseWriter, r *http.Request) {
 		fail(err.Error())
 		return
 	}
-	out := wsWriter{ctx, c}
+	var out io.Writer = wsWriter{ctx, c}
+	if lf, path := a.openSessionLog(hostID); lf != nil {
+		defer func() {
+			fmt.Fprintf(lf, "\n\n# sesi selesai %s\n", time.Now().Format("2006-01-02 15:04:05"))
+			lf.Close()
+		}()
+		out = io.MultiWriter(out, &ansiStrip{w: lf})
+		send(map[string]any{"type": "recording", "path": path})
+	}
 	sess.Stdout, sess.Stderr = out, out
 	if err := sess.Shell(); err != nil {
 		fail("Gagal membuka shell: " + err.Error())
@@ -101,6 +111,7 @@ func (a *App) handleTerm(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if typ == websocket.MessageBinary {
+				a.touch()
 				if _, err := stdin.Write(data); err != nil {
 					return
 				}
@@ -136,19 +147,12 @@ func (a *App) handleTerm(w http.ResponseWriter, r *http.Request) {
 
 // runOn menjalankan satu perintah non-interaktif di host (mis. memasang kunci publik).
 func (a *App) runOn(hostID, cmd string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	defer cancel()
-	c, err := a.dialHost(ctx, hostID)
-	if err != nil {
-		msg, _ := humanErr(err)
-		return "", errors.New(msg)
+	r := a.execOn(hostID, cmd, 40*time.Second)
+	switch {
+	case r.Error != "":
+		return r.Output, errors.New(r.Error)
+	case r.Code != 0:
+		return r.Output, fmt.Errorf("kode keluar %d", r.Code)
 	}
-	defer c.Close()
-	s, err := c.NewSession()
-	if err != nil {
-		return "", err
-	}
-	defer s.Close()
-	out, err := s.CombinedOutput(cmd)
-	return string(out), err
+	return r.Output, nil
 }
