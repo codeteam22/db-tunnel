@@ -1,0 +1,8 @@
+node_modules/
+*.exe
+*.tmp
+.env*
+servers.json
+*.pem
+*.key
+id_*

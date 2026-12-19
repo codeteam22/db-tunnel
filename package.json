@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "css": "tailwindcss -i web/input.css -o web/app.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

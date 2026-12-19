@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@source "./index.html";
+
+@layer components {
+  .lbl { @apply mb-1.5 block text-xs font-medium text-zinc-400; }
+  .inp { @apply w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none; }
+}

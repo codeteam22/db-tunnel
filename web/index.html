@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DB Tunnel</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310b981'/%3E%3Cpath d='M8 16h16M18 10l6 6-6 6' stroke='%23052e1f' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body class="min-h-screen bg-zinc-950 text-zinc-200 antialiased selection:bg-emerald-500/30">
+
+<div class="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-emerald-500/[0.07] to-transparent"></div>
+
+<header class="relative mx-auto flex max-w-6xl items-center gap-4 px-6 pt-8 pb-6">
+  <div class="grid size-11 place-items-center rounded-xl bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/20">
+    <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3"/><path d="m16 18 3 3 3-3"/><path d="M19 13v8"/></svg>
+  </div>
+  <div class="flex-1">
+    <h1 class="text-xl font-semibold tracking-tight text-white">DB Tunnel</h1>
+    <p class="text-sm text-zinc-400">Terowongan SSH ke MariaDB — nyalakan server, lalu buka di SQLyog lewat <span class="font-mono text-zinc-300">127.0.0.1</span></p>
+  </div>
+  <button id="btnAdd" class="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+    <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    Tambah server
+  </button>
+  <button id="btnQuit" title="Tutup aplikasi & matikan semua tunnel" class="rounded-lg border border-zinc-800 px-3 py-2 text-sm text-zinc-400 hover:border-red-500/50 hover:text-red-300">Keluar</button>
+</header>
+
+<main class="relative mx-auto max-w-6xl px-6 pb-16">
+  <nav class="mb-6 flex gap-1 border-b border-zinc-800" role="tablist">
+    <button data-tab="servers" class="tab -mb-px border-b-2 px-4 py-2.5 text-sm font-medium">Server</button>
+    <button data-tab="help" class="tab -mb-px border-b-2 px-4 py-2.5 text-sm font-medium">Cara pakai di SQLyog</button>
+  </nav>
+
+  <div data-panel="servers">
+  <div id="summary" class="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-zinc-400"></div>
+  <div id="list" class="grid gap-4 md:grid-cols-2"></div>
+
+  <div id="empty" class="hidden rounded-2xl border border-dashed border-zinc-800 p-12 text-center">
+    <p class="text-lg font-medium text-zinc-300">Belum ada server</p>
+    <p class="mt-1 text-sm text-zinc-500">Tambahkan server SSH, aktifkan, lalu sambungkan SQLyog ke port lokalnya.</p>
+  </div>
+
+  </div>
+
+  <section data-panel="help" class="hidden rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-6">
+    <h2 class="text-sm font-semibold uppercase tracking-wider text-zinc-400">Cara pakai di SQLyog</h2>
+    <ol class="mt-4 grid gap-4 text-sm md:grid-cols-3">
+      <li class="flex gap-3"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-zinc-800 font-mono text-xs text-emerald-300">1</span><span>Nyalakan sakelar server di atas sampai statusnya <b class="text-emerald-300">Aktif</b>.</span></li>
+      <li class="flex gap-3"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-zinc-800 font-mono text-xs text-emerald-300">2</span><span>Di SQLyog: <b>MySQL Host</b> <span class="font-mono">127.0.0.1</span>, <b>Port</b> = port lokal pada kartu, user &amp; password <b>MariaDB</b>.</span></li>
+      <li class="flex gap-3"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-zinc-800 font-mono text-xs text-emerald-300">3</span><span>Tab <b>SSH</b> di SQLyog <b class="text-amber-300">jangan dicentang</b> — terowongannya sudah dibuat aplikasi ini.</span></li>
+    </ol>
+    <div class="mt-6 grid gap-4 border-t border-zinc-800/80 pt-5 text-sm text-zinc-400 md:grid-cols-2">
+      <div>
+        <h3 class="font-semibold text-zinc-200">Apa arti <span class="font-mono text-emerald-300">127.0.0.1:3307</span>?</h3>
+        <p class="mt-1.5 leading-relaxed"><span class="font-mono text-zinc-300">127.0.0.1</span> = komputer Anda sendiri (localhost), bukan IP server. <span class="font-mono text-zinc-300">3307</span> = "pintu" yang dibuka aplikasi DB Tunnel di laptop. Semua yang masuk ke pintu itu diteruskan lewat SSH (terenkripsi) ke MariaDB di server. SQLyog merasa konek ke database lokal, padahal datanya dari server.</p>
+      </div>
+      <div>
+        <h3 class="font-semibold text-zinc-200">Kenapa 3307, bukan 3306?</h3>
+        <p class="mt-1.5 leading-relaxed">Port 3306 di laptop sudah dipakai MySQL/MariaDB lokal (database dev), dan satu port hanya bisa dipakai satu program. Jadi tunnel memakai nomor berikutnya: server pertama 3307, kedua 3308, dst. Di <b>server</b>-nya MariaDB tetap di 3306. Port ini hanya terbuka untuk laptop ini sendiri — komputer lain di jaringan tidak bisa masuk. Nomor bisa diganti lewat <b>Edit → Port lokal laptop</b>.</p>
+      </div>
+    </div>
+    <p class="mt-4 text-xs text-zinc-500"><b>Menutup jendela ini = semua tunnel dimatikan</b> dan SQLyog terputus — cukup <b>minimize</b> bila ingin tetap tersambung. Membuka DbTunnel.exe lagi akan memunculkan jendela yang sudah ada. Password SSH disimpan terenkripsi (DPAPI) dan hanya bisa dibuka akun Windows ini — <span id="cfgPath" class="font-mono"></span></p>
+  </section>
+</main>
+
+<!-- Modal form -->
+<div id="modal" class="fixed inset-0 z-50 hidden">
+  <div data-close class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+  <form id="form" class="relative mx-auto mt-[6vh] max-h-[88vh] w-[min(640px,94vw)] overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl" autocomplete="off">
+    <div class="mb-5 flex items-center justify-between">
+      <h3 id="formTitle" class="text-lg font-semibold text-white">Tambah server</h3>
+      <button type="button" data-close class="rounded-md p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200">
+        <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <input type="hidden" name="id">
+
+    <div class="grid gap-4 sm:grid-cols-6">
+      <label class="sm:col-span-6"><span class="lbl">Nama</span><input name="name" class="inp" placeholder="mis. Server produksi" required></label>
+
+      <div class="sm:col-span-6 -mb-1 mt-1 text-xs font-semibold uppercase tracking-wider text-emerald-400/80">Koneksi SSH</div>
+      <label class="sm:col-span-4"><span class="lbl">Host / IP</span><input name="sshHost" class="inp font-mono" placeholder="203.0.113.10" required></label>
+      <label class="sm:col-span-2"><span class="lbl">Port SSH</span><input name="sshPort" type="number" min="1" max="65535" class="inp font-mono" value="22" required></label>
+      <label class="sm:col-span-3"><span class="lbl">User SSH</span><input name="sshUser" class="inp font-mono" placeholder="dbtunnel" required></label>
+      <label class="sm:col-span-3"><span class="lbl">Password SSH</span>
+        <input name="password" type="password" class="inp font-mono" autocomplete="new-password">
+        <span id="pwHint" class="mt-1 block text-xs text-zinc-500"></span>
+      </label>
+      <label class="sm:col-span-4"><span class="lbl">Kunci privat <span class="text-zinc-500">(opsional)</span></span><input name="keyPath" class="inp font-mono text-xs" placeholder="C:\Users\...\.ssh\id_ed25519"></label>
+      <label class="sm:col-span-2"><span class="lbl">Passphrase kunci</span><input name="keyPass" type="password" class="inp font-mono" autocomplete="new-password"></label>
+
+      <div class="sm:col-span-6 -mb-1 mt-1 text-xs font-semibold uppercase tracking-wider text-emerald-400/80">Database</div>
+      <label class="sm:col-span-3"><span class="lbl">Host DB di server</span><input name="remoteHost" class="inp font-mono" value="127.0.0.1"></label>
+      <label class="sm:col-span-1"><span class="lbl">Port DB</span><input name="remotePort" type="number" min="1" max="65535" class="inp font-mono" value="3306" required></label>
+      <label class="sm:col-span-2"><span class="lbl">Port lokal laptop</span><input name="localPort" type="number" min="1024" max="65535" class="inp font-mono" placeholder="otomatis"></label>
+      <label class="sm:col-span-6"><span class="lbl">User MariaDB <span class="text-zinc-500">(opsional — hanya catatan untuk tabel Isian SQLyog, password DB tidak disimpan)</span></span><input name="dbUser" class="inp font-mono" placeholder="mis. root"></label>
+
+      <label class="sm:col-span-6 flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5 text-sm">
+        <input name="autoStart" type="checkbox" class="size-4 accent-emerald-500">
+        Langsung aktif setiap aplikasi dibuka
+      </label>
+
+      <div id="hostKeyBox" class="sm:col-span-6 hidden rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5 text-xs">
+        <div class="text-zinc-500">Sidik jari server (dikunci sejak koneksi pertama)</div>
+        <div class="mt-1 flex items-center gap-3">
+          <code id="hostKeyVal" class="flex-1 break-all text-zinc-300"></code>
+          <label class="flex shrink-0 items-center gap-2 text-amber-300"><input name="resetHostKey" type="checkbox" class="accent-amber-500">Reset</label>
+        </div>
+      </div>
+    </div>
+
+    <p id="formErr" class="mt-4 hidden rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"></p>
+
+    <div class="mt-6 flex items-center justify-end gap-3">
+      <button type="button" data-close class="rounded-lg px-4 py-2 text-sm text-zinc-400 hover:text-zinc-200">Batal</button>
+      <button class="rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400">Simpan</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast" class="pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-lg bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-900 opacity-0 shadow-xl transition-opacity"></div>
+
+<!-- dipakai oleh JS (dibuat di sini agar Tailwind ikut men-generate kelasnya) -->
+<template id="tplCard">
+  <article class="card group relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 transition-colors">
+    <div class="bar absolute inset-y-0 left-0 w-1"></div>
+    <div class="flex items-start gap-4">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2">
+          <h3 class="name truncate text-base font-semibold text-white"></h3>
+          <span class="badge inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"><span class="dot size-1.5 rounded-full"></span><span class="badgeText"></span></span>
+        </div>
+        <p class="ssh mt-0.5 truncate font-mono text-xs text-zinc-500"></p>
+      </div>
+      <button class="toggle relative h-7 w-12 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300" role="switch">
+        <span class="knob absolute top-1 left-1 size-5 rounded-full bg-white shadow transition-transform"></span>
+      </button>
+    </div>
+
+    <div class="mt-4 flex items-end justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3">
+      <div>
+        <div class="text-[11px] uppercase tracking-wider text-zinc-500">SQLyog → host : port</div>
+        <div class="endpoint mt-0.5 font-mono text-2xl font-semibold tracking-tight"></div>
+      </div>
+      <button class="copy rounded-md border border-zinc-700 px-2.5 py-1 text-xs text-zinc-300 hover:border-emerald-500/60 hover:text-emerald-300">Salin port</button>
+    </div>
+
+    <div class="meta mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500"></div>
+    <p class="err mt-3 hidden rounded-lg border px-3 py-2 text-xs leading-relaxed"></p>
+
+    <div class="mt-4 flex gap-2 border-t border-zinc-800/80 pt-3">
+      <button class="guide inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10"><svg viewBox="0 0 24 24" class="chev size-3.5 transition-transform" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>Isian SQLyog</button>
+      <button class="edit shrink-0 rounded-md px-2.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100">Edit</button>
+      <button class="del shrink-0 rounded-md px-2.5 py-1 text-xs text-zinc-500 hover:bg-red-500/10 hover:text-red-300">Hapus</button>
+      <span class="remote ml-auto min-w-0 self-center truncate font-mono text-[11px] text-zinc-600"></span>
+    </div>
+
+    <div class="guidePanel mt-3 hidden">
+      <div class="overflow-hidden rounded-xl border border-zinc-800">
+        <div class="guideTitle bg-zinc-950/80 px-4 py-2 text-xs font-semibold text-zinc-300"></div>
+        <table class="w-full text-sm">
+          <tbody class="guideRows divide-y divide-zinc-800/80"></tbody>
+        </table>
+      </div>
+      <div class="flow mt-3 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3 font-mono text-[11px] leading-relaxed text-zinc-400"></div>
+      <p class="why mt-2 text-xs leading-relaxed text-zinc-500"></p>
+    </div>
+  </article>
+</template>
+<span class="hidden bg-emerald-500 bg-emerald-500/15 text-emerald-300 bg-emerald-400 bg-amber-500/15 text-amber-300 bg-amber-400 bg-red-500/15 text-red-300 bg-red-400 bg-zinc-800 text-zinc-400 bg-zinc-500 bg-zinc-700 translate-x-5 border-emerald-500/40 border-red-500/30 bg-red-500/10 border-amber-500/30 bg-amber-500/10 text-amber-200 text-white text-zinc-500 animate-pulse rotate-90 border-emerald-400 border-transparent hover:text-zinc-300"></span>
+
+<script>
+const TOKEN = "{{TOKEN}}";
+const $ = (s, el = document) => el.querySelector(s);
+let servers = [];
+const busy = new Set();
+const openGuide = new Set();
+
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let j = {};
+  try { j = await r.json(); } catch {}
+  if (!r.ok || j.ok === false) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.remove("opacity-0");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.add("opacity-0"), 2200);
+}
+
+const STATE = {
+  on:         { text: "Aktif",       badge: "bg-emerald-500/15 text-emerald-300", dot: "bg-emerald-400", bar: "bg-emerald-500" },
+  connecting: { text: "Menyambung…", badge: "bg-amber-500/15 text-amber-300",     dot: "bg-amber-400 animate-pulse", bar: "bg-amber-400" },
+  error:      { text: "Gangguan",    badge: "bg-red-500/15 text-red-300",         dot: "bg-red-400", bar: "bg-red-400" },
+  off:        { text: "Mati",        badge: "bg-zinc-800 text-zinc-400",          dot: "bg-zinc-500", bar: "bg-zinc-700" },
+};
+
+function since(ts) {
+  if (!ts) return "";
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return s + " dtk";
+  if (s < 3600) return Math.floor(s / 60) + " mnt";
+  return Math.floor(s / 3600) + " jam " + Math.floor((s % 3600) / 60) + " mnt";
+}
+
+function render() {
+  const list = $("#list");
+  $("#empty").classList.toggle("hidden", servers.length > 0);
+  const active = servers.filter(s => s.state !== "off").length;
+  const conns = servers.reduce((n, s) => n + (s.conns || 0), 0);
+  $("#summary").innerHTML = servers.length
+    ? `<span><b class="text-zinc-200">${servers.length}</b> server</span><span><b class="text-emerald-300">${active}</b> aktif</span><span><b class="text-zinc-200">${conns}</b> koneksi SQLyog berjalan</span>`
+    : "";
+
+  const keep = new Set(servers.map(s => s.id));
+  for (const el of [...list.children]) if (!keep.has(el.dataset.id)) el.remove();
+
+  servers.forEach((s, i) => {
+    let el = list.querySelector(`[data-id="${s.id}"]`);
+    if (!el) {
+      el = $("#tplCard").content.firstElementChild.cloneNode(true);
+      el.dataset.id = s.id;
+      $(".toggle", el).onclick = () => toggle(s.id);
+      $(".copy", el).onclick = () => copyPort(s.id);
+      $(".edit", el).onclick = () => openForm(servers.find(x => x.id === s.id));
+      $(".del", el).onclick = () => removeServer(s.id);
+      $(".guide", el).onclick = () => { openGuide.has(s.id) ? openGuide.delete(s.id) : openGuide.add(s.id); render(); };
+      el.addEventListener("click", e => {
+        const b = e.target.closest("[data-copy]");
+        if (b) copyText(b.dataset.copy);
+      });
+    }
+    if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);
+
+    const st = STATE[s.state] || STATE.off;
+    const running = s.state !== "off";
+    $(".name", el).textContent = s.name;
+    $(".ssh", el).textContent = `${s.sshUser}@${s.sshHost}:${s.sshPort}`;
+    $(".badge", el).className = "badge inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold " + st.badge;
+    $(".dot", el).className = "dot size-1.5 rounded-full " + st.dot;
+    $(".badgeText", el).textContent = busy.has(s.id) ? "…" : st.text;
+    $(".bar", el).className = "bar absolute inset-y-0 left-0 w-1 " + st.bar;
+    el.classList.toggle("border-emerald-500/40", s.state === "on");
+
+    const tg = $(".toggle", el);
+    tg.className = "toggle relative h-7 w-12 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 " + (running ? "bg-emerald-500" : "bg-zinc-700");
+    tg.setAttribute("aria-checked", running);
+    tg.title = running ? "Matikan tunnel" : "Aktifkan tunnel";
+    tg.disabled = busy.has(s.id);
+    $(".knob", el).className = "knob absolute top-1 left-1 size-5 rounded-full bg-white shadow transition-transform " + (running ? "translate-x-5" : "");
+
+    const ep = $(".endpoint", el);
+    ep.innerHTML = `<span class="text-zinc-500">127.0.0.1:</span><span>${s.localPort}</span>`;
+    ep.className = "endpoint mt-0.5 font-mono text-2xl font-semibold tracking-tight " + (s.state === "on" ? "text-white" : "text-zinc-500");
+
+    const meta = [];
+    if (s.state === "on") {
+      if (s.dbInfo) meta.push(`<span class="${s.dbInfo.startsWith("⚠") ? "text-amber-300" : "text-emerald-300"}">${esc(s.dbInfo)}</span>`);
+      meta.push(`<span>tersambung ${since(s.since)}</span>`);
+      meta.push(`<span>${s.conns} koneksi aktif · ${s.total} total</span>`);
+    } else if (s.autoStart) {
+      meta.push(`<span>auto-aktif saat dibuka</span>`);
+    }
+    $(".meta", el).innerHTML = meta.join("");
+
+    const err = $(".err", el);
+    err.classList.toggle("hidden", !s.error);
+    err.textContent = s.error || "";
+    err.className = "err mt-3 rounded-lg border px-3 py-2 text-xs leading-relaxed " +
+      (s.error ? "" : "hidden ") +
+      (s.state === "connecting" || s.state === "error" ? "border-amber-500/30 bg-amber-500/10 text-amber-200" : "border-red-500/30 bg-red-500/10 text-red-300");
+
+    $(".remote", el).textContent = `→ ${s.remoteHost}:${s.remotePort} di server`;
+
+    const open = openGuide.has(s.id);
+    $(".guidePanel", el).classList.toggle("hidden", !open);
+    $(".chev", el).classList.toggle("rotate-90", open);
+    if (open) renderGuide(el, s);
+  });
+}
+
+function renderGuide(el, s) {
+  $(".guideTitle", el).textContent = `Isian di SQLyog untuk server ${s.name}`;
+  const cp = v => `<button data-copy="${esc(v)}" class="rounded border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:border-emerald-500/60 hover:text-emerald-300">salin</button>`;
+  const rows = [
+    ["MySQL Host Address", `<span class="font-mono text-white">127.0.0.1</span>`, cp("127.0.0.1")],
+    ["Username", s.dbUser ? `<span class="font-mono text-white">${esc(s.dbUser)}</span>` : `<span class="text-zinc-400">user MariaDB server (mis. <span class="font-mono">root</span>)</span>`, s.dbUser ? cp(s.dbUser) : ""],
+    ["Password", `<span class="text-zinc-400">password MariaDB user tersebut</span>`, ""],
+    ["Port", `<span class="font-mono text-white">${s.localPort}</span>`, cp(String(s.localPort))],
+    ["Database(s)", `<span class="text-zinc-400">boleh dikosongkan</span>`, ""],
+    ["Tab <b>SSH</b>", `<span class="font-semibold text-amber-300">jangan dicentang</span>`, ""],
+  ];
+  $(".guideRows", el).innerHTML = rows.map(([k, v, c]) =>
+    `<tr><td class="w-40 bg-zinc-950/40 px-4 py-2 text-xs text-zinc-500">${k}</td><td class="px-4 py-2">${v}</td><td class="w-14 px-3 py-2 text-right">${c}</td></tr>`).join("");
+  $(".flow", el).innerHTML =
+    `SQLyog ──► <span class="text-emerald-300">127.0.0.1:${s.localPort}</span> <span class="text-zinc-600">(laptop)</span> ══SSH══► ${esc(s.sshHost)} ──► MariaDB <span class="text-zinc-300">:${s.remotePort}</span>`;
+  $(".why", el).innerHTML = s.state === "on"
+    ? `Sakelar sudah <b class="text-emerald-300">Aktif</b> — SQLyog bisa langsung tersambung.`
+    : `<b class="text-amber-300">Sakelar masih mati.</b> Nyalakan dulu sampai Aktif (hijau), baru tekan Connect di SQLyog.`;
+}
+
+async function copyText(v) {
+  try { await navigator.clipboard.writeText(v); toast(`"${v}" disalin`); } catch { toast(v); }
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+async function refresh() {
+  try {
+    const j = await api("GET", "/api/servers");
+    servers = j.servers;
+    render();
+  } catch (e) {
+    $("#summary").innerHTML = `<span class="text-red-300">Aplikasi tidak menjawab — mungkin sudah ditutup. Jalankan lagi DbTunnel.exe.</span>`;
+  }
+}
+
+async function toggle(id) {
+  const s = servers.find(x => x.id === id);
+  busy.add(id); render();
+  try {
+    await api("POST", `/api/servers/${id}/${s.state === "off" ? "start" : "stop"}`);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    busy.delete(id);
+    await refresh();
+  }
+}
+
+async function copyPort(id) {
+  const s = servers.find(x => x.id === id);
+  try { await navigator.clipboard.writeText(String(s.localPort)); toast(`Port ${s.localPort} disalin`); }
+  catch { toast(`Port: ${s.localPort}`); }
+}
+
+async function removeServer(id) {
+  const s = servers.find(x => x.id === id);
+  if (!confirm(`Hapus server "${s.name}"? Tunnel-nya ikut dimatikan.`)) return;
+  try { await api("DELETE", `/api/servers/${id}`); toast("Server dihapus"); } catch (e) { toast(e.message); }
+  refresh();
+}
+
+function openForm(s) {
+  const f = $("#form");
+  f.reset();
+  $("#formErr").classList.add("hidden");
+  $("#formTitle").textContent = s ? "Edit server" : "Tambah server";
+  f.id.value = s?.id || "";
+  f.name.value = s?.name || "";
+  f.sshHost.value = s?.sshHost || "";
+  f.sshPort.value = s?.sshPort || 22;
+  f.sshUser.value = s?.sshUser || "";
+  f.keyPath.value = s?.keyPath || "";
+  f.remoteHost.value = s?.remoteHost || "127.0.0.1";
+  f.remotePort.value = s?.remotePort || 3306;
+  f.localPort.value = s?.localPort || "";
+  f.dbUser.value = s?.dbUser || "";
+  f.autoStart.checked = !!s?.autoStart;
+  $("#pwHint").textContent = s?.hasPassword ? "Tersimpan. Kosongkan = tidak diubah." : "";
+  f.password.placeholder = s?.hasPassword ? "••••••••" : "";
+  f.keyPass.placeholder = s?.hasKeyPass ? "••••••" : "";
+  $("#hostKeyBox").classList.toggle("hidden", !s?.hostKey);
+  $("#hostKeyVal").textContent = s?.hostKey || "";
+  $("#modal").classList.remove("hidden");
+  setTimeout(() => f.name.focus(), 30);
+}
+
+function closeForm() { $("#modal").classList.add("hidden"); }
+
+$("#form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const body = {
+    id: f.id.value,
+    name: f.name.value,
+    sshHost: f.sshHost.value,
+    sshPort: +f.sshPort.value,
+    sshUser: f.sshUser.value,
+    password: f.password.value,
+    keyPath: f.keyPath.value,
+    keyPass: f.keyPass.value,
+    remoteHost: f.remoteHost.value,
+    remotePort: +f.remotePort.value,
+    localPort: +f.localPort.value || 0,
+    dbUser: f.dbUser.value,
+    autoStart: f.autoStart.checked,
+    resetHostKey: f.resetHostKey.checked,
+  };
+  try {
+    await api("POST", "/api/servers", body);
+    closeForm();
+    toast("Tersimpan");
+    refresh();
+  } catch (err) {
+    const p = $("#formErr");
+    p.textContent = err.message;
+    p.classList.remove("hidden");
+  }
+});
+
+document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", closeForm));
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeForm(); });
+function showTab(name) {
+  document.querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("hidden", p.dataset.panel !== name));
+  document.querySelectorAll(".tab").forEach(t => {
+    const on = t.dataset.tab === name;
+    t.className = "tab -mb-px border-b-2 px-4 py-2.5 text-sm font-medium " +
+      (on ? "border-emerald-400 text-white" : "border-transparent text-zinc-500 hover:text-zinc-300");
+    t.setAttribute("aria-selected", on);
+  });
+}
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.dataset.tab));
+showTab("servers");
+
+$("#btnAdd").onclick = () => { showTab("servers"); openForm(null); };
+$("#btnQuit").onclick = async () => {
+  if (!confirm("Tutup DB Tunnel? Semua tunnel akan dimatikan dan SQLyog terputus.")) return;
+  try { await api("POST", "/api/quit"); } catch {}
+  document.body.innerHTML = `<div class="grid min-h-screen place-items-center text-zinc-400">DB Tunnel sudah ditutup. Tab ini boleh ditutup.</div>`;
+};
+
+api("GET", "/api/info").then(j => $("#cfgPath").textContent = j.config).catch(() => {});
+refresh();
+setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 1500);
+</script>
+</body>
+</html>
