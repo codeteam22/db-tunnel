@@ -80,14 +80,17 @@ function card(x) {
       <button class="more rounded-md p-1 text-zinc-500 opacity-0 hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100">${icon("more")}</button>
     </div>
     ${hasTun ? `<div class="tun mt-3 flex flex-wrap gap-1.5"></div>` : ""}
-    <div class="mt-3 flex gap-2">
+    ${x.tunnelOnly ? "" : `<div class="mt-3 flex gap-2">
       <button class="term flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-500/10 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20">${icon("terminal", "size-3.5")}Terminal</button>
       <button class="sftp flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-zinc-800/70 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800">${icon("folder", "size-3.5")}SFTP</button>
-    </div>
+    </div>`}
   </div>`);
-  el.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) openTerminal(x.id); });
-  $(".term", el).onclick = () => openTerminal(x.id);
-  $(".sftp", el).onclick = () => openSftp("local", x.id);
+  // host khusus tunnel: tanpa Terminal/SFTP — klik dua kali membuka Edit
+  el.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) x.tunnelOnly ? hostForm(x) : openTerminal(x.id); });
+  if (!x.tunnelOnly) {
+    $(".term", el).onclick = () => openTerminal(x.id);
+    $(".sftp", el).onclick = () => openSftp("local", x.id);
+  }
   $(".more", el).onclick = (e) => menu(e.currentTarget, x);
   paintTunnels(el);
   return el;
@@ -132,6 +135,7 @@ export function hostForm(x = null, connectAfter = false) {
     ${field("Jump host (lompat lewat server lain)", `<select name="jumpHostId" class="inp">${options(state.hosts.filter((y) => y.id !== x.id).map((y) => [y.id, y.name]), x.jumpHostId || "", "— langsung —")}</select>`, "Dipakai saat server tujuan tak bisa dihubungi langsung (mis. IP Anda diblokir).", "sm:col-span-4")}
     ${field("Warna", `<select name="color" class="inp">${options(Object.keys(COLORS).map((c) => [c, c]), x.color || "emerald")}</select>`, "", "sm:col-span-2")}
     ${field("Catatan", `<textarea name="notes" rows="2" class="inp">${esc(x.notes || "")}</textarea>`, "", "sm:col-span-6")}
+    <label class="sm:col-span-6 flex items-start gap-2 text-xs text-zinc-400"><input type="checkbox" name="tunnelOnly" class="mt-0.5 accent-emerald-500" ${x.tunnelOnly ? "checked" : ""}><span><span class="text-zinc-200">Khusus tunnel</span> — hanya untuk port forward (mis. akun SSH terbatas untuk SQLyog). Tombol Terminal & SFTP disembunyikan, dan host tidak muncul di Dasbor maupun Multi-Eksekusi.</span></label>
     ${x.hasPassword ? `<label class="sm:col-span-6 flex items-center gap-2 text-xs text-zinc-400"><input type="checkbox" name="clearPassword" class="accent-red-500">Hapus password tersimpan</label>` : ""}
   </div>`;
   modal({
@@ -140,7 +144,7 @@ export function hostForm(x = null, connectAfter = false) {
       const j = await api("POST", "/api/hosts", {
         id: x.id || "", name: f.name.value, group: f.group.value, address: f.address.value, port: +f.port.value,
         user: f.user.value, password: f.password.value, clearPassword: !!f.clearPassword?.checked,
-        keyId: f.keyId.value, identityId: f.identityId.value, jumpHostId: f.jumpHostId.value, color: f.color.value, notes: f.notes.value,
+        keyId: f.keyId.value, identityId: f.identityId.value, jumpHostId: f.jumpHostId.value, color: f.color.value, notes: f.notes.value, tunnelOnly: f.tunnelOnly.checked,
       });
       await loadState();
       drawGroups();

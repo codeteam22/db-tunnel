@@ -25,6 +25,7 @@ type Host struct {
 	JumpHostID  string `json:"jumpHostId"`
 	Color       string `json:"color"`
 	Notes       string `json:"notes"`
+	TunnelOnly  bool   `json:"tunnelOnly"` // khusus port forward: tanpa Terminal/SFTP/Dasbor/Multi-Eksekusi
 	PasswordEnc string `json:"passwordEnc,omitempty"`
 	Password    string `json:"-"`
 }

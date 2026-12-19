@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	appVersion = "2.1.0"
+	appVersion = "2.1.1"
 	releaseAPI = "https://api.github.com/repos/codeteam22/db-tunnel/releases/latest"
 	assetName  = "DbTunnel.exe"
 )

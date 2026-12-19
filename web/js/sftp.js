@@ -1,12 +1,12 @@
 // Tab SFTP dua panel. Sumber tiap panel: "local" (laptop) atau ID host.
-import { $, $$, api, state, h, esc, icon, toast, modal, field, fmtBytes, fmtTime, hostById, TOKEN } from "./core.js";
+import { $, $$, api, state, h, esc, icon, toast, modal, field, fmtBytes, fmtTime, hostById, TOKEN, shellHosts } from "./core.js";
 import { addTab, closeTab, setTitle } from "./tabs.js";
 
 let seq = 0;
 const srcName = (src) => src === "local" ? "Laptop ini" : hostById(src)?.name || "?";
 
 export function openSftp(left = "local", right) {
-  right = right || state.hosts[0]?.id || "local";
+  right = right || shellHosts()[0]?.id || "local";
   const id = "s" + ++seq;
   const el = h(`<div class="flex h-full flex-col bg-zinc-950">
     <div class="panes grid min-h-0 flex-1 grid-cols-2 gap-1.5 p-1.5"></div>
@@ -55,7 +55,7 @@ function makePane(tab, src, idx) {
   p.other = () => tab.panes[1 - idx];
 
   const sel = $(".srcSel", el);
-  sel.innerHTML = `<option value="local">💻 Laptop ini</option>` + state.hosts.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+  sel.innerHTML = `<option value="local">💻 Laptop ini</option>` + state.hosts.filter((x) => !x.tunnelOnly || x.id === src).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
   sel.value = src;
   sel.onchange = () => { p.src = sel.value; p.path = ""; p.sel.clear(); p.load(); updateTitle(tab); };
 

@@ -70,6 +70,8 @@ export async function loadState() {
 }
 
 export const hostById = (id) => state.hosts.find((x) => x.id === id);
+/** host yang bisa membuka shell (bukan "khusus tunnel") — untuk Terminal, SFTP, Dasbor, Multi-Eksekusi */
+export const shellHosts = () => state.hosts.filter((x) => !x.tunnelOnly);
 export const keyById = (id) => state.keys.find((x) => x.id === id);
 export const identityById = (id) => state.identities.find((x) => x.id === id);
 export function hostUser(hst) {
@@ -204,7 +206,7 @@ export function options(list, selected, empty) {
 /** pilih host lewat modal kecil → Promise<hostId|null> */
 export function pickHost(title = "Pilih host", filter = () => true) {
   return new Promise((resolve) => {
-    const list = state.hosts.filter(filter);
+    const list = shellHosts().filter(filter);
     if (!list.length) { toast("Belum ada host"); return resolve(null); }
     let done = false;
     const m = modal({

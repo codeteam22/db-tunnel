@@ -30,6 +30,7 @@ type hostView struct {
 	Color       string `json:"color"`
 	Notes       string `json:"notes"`
 	HasPassword bool   `json:"hasPassword"`
+	TunnelOnly  bool   `json:"tunnelOnly"`
 }
 
 type keyView struct {
@@ -55,7 +56,7 @@ func (a *App) stateView() map[string]any {
 	a.store.Read(func(d *Data) {
 		hosts := make([]hostView, 0, len(d.Hosts))
 		for _, h := range d.Hosts {
-			hosts = append(hosts, hostView{h.ID, h.Name, h.Group, h.Address, h.Port, h.User, h.KeyID, h.IdentityID, h.JumpHostID, h.Color, h.Notes, h.Password != ""})
+			hosts = append(hosts, hostView{h.ID, h.Name, h.Group, h.Address, h.Port, h.User, h.KeyID, h.IdentityID, h.JumpHostID, h.Color, h.Notes, h.Password != "", h.TunnelOnly})
 		}
 		keys := make([]keyView, 0, len(d.Keys))
 		for _, k := range d.Keys {
@@ -151,6 +152,7 @@ func (a *App) apiRoutes(mux *http.ServeMux) {
 			}
 			h.Name, h.Group, h.Address, h.Port, h.User = in.Name, in.Group, in.Address, in.Port, in.User
 			h.KeyID, h.IdentityID, h.JumpHostID, h.Color, h.Notes = in.KeyID, in.IdentityID, in.JumpHostID, in.Color, in.Notes
+			h.TunnelOnly = in.TunnelOnly
 			if in.Password != "" {
 				h.Password = in.Password
 			} else if in.ClearPassword {

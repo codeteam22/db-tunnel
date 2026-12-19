@@ -1,12 +1,12 @@
 // Dasbor kesehatan server, perintah ke banyak server, impor host, cadangan.
-import { $, api, state, loadState, h, esc, icon, toast, modal, field, fmtBytes, hostById, hostUser, copyText, TOKEN } from "../core.js";
+import { $, api, state, loadState, h, esc, icon, toast, modal, field, fmtBytes, hostById, hostUser, copyText, TOKEN, shellHosts } from "../core.js";
 
 // ---------------------------------------------------------------- pilihan host
 
 /** host bawaan dasbor: yang punya kunci, satu per alamat (akun tunnel tak bisa menjalankan perintah) */
 function defaultDash() {
   const seen = new Set(), out = [];
-  for (const x of state.hosts) {
+  for (const x of shellHosts()) {
     const k = `${x.address}:${x.port}`;
     if ((x.keyId || x.identityId) && !seen.has(k)) { seen.add(k); out.push(x.id); }
   }
@@ -16,7 +16,7 @@ const dashIds = () => (state.settings.dashHosts?.length ? state.settings.dashHos
 
 function hostChecklist(selected, oneCol = false) {
   const groups = {};
-  for (const x of state.hosts) (groups[x.group || "Tanpa grup"] ||= []).push(x);
+  for (const x of shellHosts()) (groups[x.group || "Tanpa grup"] ||= []).push(x);
   return Object.keys(groups).sort().map((g) => `<div class="mb-3"><div class="mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">${esc(g)}</div>
     <div class="grid gap-1 ${oneCol ? "" : "sm:grid-cols-2"}">${groups[g].map((x) => `<label class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800/60">
       <input type="checkbox" name="h" value="${esc(x.id)}" class="accent-emerald-500" ${selected.includes(x.id) ? "checked" : ""}>

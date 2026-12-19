@@ -1,4 +1,4 @@
-import { $, $$, api, state, loadState, on, emit, h, esc, icon, hydrateIcons, toast, closeTopModal, hostUser } from "./core.js";
+import { $, $$, api, state, loadState, on, emit, h, esc, icon, hydrateIcons, toast, closeTopModal, hostUser, shellHosts } from "./core.js";
 import { activate, activeTab } from "./tabs.js";
 import { renderHosts } from "./pages/hosts.js";
 import { renderForwards } from "./pages/forwards.js";
@@ -80,8 +80,8 @@ function renderSidebar() {
 function palette() {
   if ($("#palette")) return;
   const items = [
-    ...state.hosts.map((x) => ({ label: x.name, sub: `${hostUser(x)}@${x.address}:${x.port}`, icon: "terminal", hint: "Terminal", run: () => openTerminal(x.id) })),
-    ...state.hosts.map((x) => ({ label: x.name, sub: "SFTP", icon: "folder", hint: "SFTP", run: () => openSftp("local", x.id) })),
+    ...shellHosts().map((x) => ({ label: x.name, sub: `${hostUser(x)}@${x.address}:${x.port}`, icon: "terminal", hint: "Terminal", run: () => openTerminal(x.id) })),
+    ...shellHosts().map((x) => ({ label: x.name, sub: "SFTP", icon: "folder", hint: "SFTP", run: () => openSftp("local", x.id) })),
     ...state.forwards.map((f) => {
       const st = state.status[f.id];
       const onf = st && st.state !== "off";
